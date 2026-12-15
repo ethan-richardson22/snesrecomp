@@ -109,15 +109,34 @@ typedef PPU_ALIGN8_PRE struct PpuPixelPrioBufs {
 #undef PPU_ALIGN8_PRE
 #undef PPU_ALIGN8_POST
 
-static inline void PpuWidescreenAdjustPinnedWindowEdges(
-    int screen_left, int screen_right, int *w1l, int *w1r, int *w2l,
-    int *w2r) {
-  if (screen_left == 0 && screen_right == kPpuXPixels)
+/* A window edge at 0 or 255 reaches the widescreen frame edge. A window that
+ * is only that edge pixel (left = right = 0, or both 255) is the common way
+ * to switch a window off without left > right. Widened, it would hide a
+ * whole margin; kept, it would hide one column that is no longer at the
+ * frame edge but inside the picture, a visible seam. So while the frame has
+ * a margin on its side (margin_left/right: the frame's, which a layer kept
+ * to the native columns still sits inside) it is treated as off. */
+static inline void PpuWidescreenAdjustPinnedWindowEdge(
+    int screen_left, int screen_right, bool margin_left, bool margin_right,
+    int *l, int *r) {
+  const int last = kPpuXPixels - 1;
+  if ((*l == 0 && *r == 0 && margin_left) ||
+      (*l == last && *r == last && margin_right)) {
+    *l = 1;
+    *r = 0;
     return;
-  if (*w1l == 0) *w1l = screen_left;
-  if (*w1r == kPpuXPixels - 1) *w1r = screen_right - 1;
-  if (*w2l == 0) *w2l = screen_left;
-  if (*w2r == kPpuXPixels - 1) *w2r = screen_right - 1;
+  }
+  if (*l == 0) *l = screen_left;
+  if (*r == last) *r = screen_right - 1;
+}
+
+static inline void PpuWidescreenAdjustPinnedWindowEdges(
+    int screen_left, int screen_right, bool margin_left, bool margin_right,
+    int *w1l, int *w1r, int *w2l, int *w2r) {
+  PpuWidescreenAdjustPinnedWindowEdge(screen_left, screen_right, margin_left,
+                                      margin_right, w1l, w1r);
+  PpuWidescreenAdjustPinnedWindowEdge(screen_left, screen_right, margin_left,
+                                      margin_right, w2l, w2r);
 }
 
 /* Renderer-neutral host-overlay extraction. BG source values deliberately
